@@ -322,7 +322,7 @@ if ($smtpPass !== '' && $smtpUser !== '') {
     error_log('Portfolio SMTP failed: ' . ($smtpResult['error'] ?? 'Unknown error'));
     respond([
         'success' => false,
-        'fallback' => 'formsubmit',
+        'fallback' => 'web3forms',
         'message' => 'SMTP authentication failed. Falling back to web mailer.',
     ], 503, $wantsJson);
 }
@@ -351,6 +351,6 @@ if (!$isUnconfiguredLocalWindows) {
 
 respond([
     'success' => false,
-    'fallback' => 'formsubmit',
+    'fallback' => 'web3forms',
     'message' => 'Direct PHP SMTP is not configured yet.',
 ], 503, $wantsJson);

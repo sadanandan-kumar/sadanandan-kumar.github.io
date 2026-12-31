@@ -133,7 +133,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const message = messageInput?.value.trim() || "";
       const honey = honeyInput?.value.trim() || "";
       const recipient = contactForm.dataset.recipient || "sadanandanmandal6207@gmail.com";
-      const formsubmitUrl = contactForm.dataset.formsubmit || `https://formsubmit.co/ajax/${recipient}`;
+      const web3formsKey = (contactForm.dataset.web3formsKey || "").trim();
 
       if (honey) {
         contactForm.reset();
@@ -179,6 +179,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (buttonLabel) buttonLabel.textContent = "Sending...";
 
       const tryPhpBackend = async () => {
+        if ((window.location.hostname || "").endsWith("github.io")) {
+          return { available: false };
+        }
         const formData = new FormData(contactForm);
         const response = await fetch(contactForm.action, {
           method: "POST",
@@ -195,21 +198,27 @@ document.addEventListener("DOMContentLoaded", () => {
         return { available: true, ok: response.ok, status: response.status, data };
       };
 
-      const tryFormSubmit = async () => {
-        const response = await fetch(formsubmitUrl, {
+      const tryWeb3Forms = async () => {
+        if (!web3formsKey) {
+          const err = new Error("Web3Forms access key is not configured yet.");
+          err.needsSetup = true;
+          throw err;
+        }
+        const response = await fetch("https://api.web3forms.com/submit", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
           body: JSON.stringify({
+            access_key: web3formsKey,
+            subject: `New portfolio requirement from ${name}`,
+            from_name: "Sadanandan Kumar Portfolio",
+            replyto: email,
+            botcheck: "",
             name,
             email,
-            requirement: message,
-            _replyto: email,
-            _subject: `New portfolio requirement from ${name}`,
-            _template: "table",
-            _captcha: "false",
+            message,
           }),
         });
         const rawText = await response.text();
@@ -217,15 +226,10 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
           data = JSON.parse(rawText);
         } catch {
-          throw new Error("Unexpected response from email relay.");
+          throw new Error("Unexpected response from email service.");
         }
-        const okFlag = data?.success === true || data?.success === "true";
-        const msg = String(data?.message || "");
-        if (!response.ok || !okFlag) {
-          const needsActivation = /activat/i.test(msg);
-          const err = new Error(msg || "Email relay could not deliver the message.");
-          err.needsActivation = needsActivation;
-          throw err;
+        if (!response.ok || data?.success !== true) {
+          throw new Error(String(data?.message || "Email relay could not deliver the message."));
         }
         return data;
       };
@@ -250,7 +254,7 @@ document.addEventListener("DOMContentLoaded", () => {
         ) {
           throw new Error(phpResult.data?.message || "Please check your form entries.");
         } else {
-          await tryFormSubmit();
+          await tryWeb3Forms();
           delivered = true;
         }
 
@@ -263,14 +267,14 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       } catch (error) {
         const errMsg = error instanceof Error ? error.message : "Could not send message.";
-        if (error && error.needsActivation) {
-          const activateMsg = `One-time setup required: check ${recipient} (and Spam) and click "Activate Form" in the FormSubmit email, then submit again.`;
-          showToast("Check your Gmail to activate FormSubmit (one-time).");
-          setFormStatus("warning", activateMsg);
+        const subject = encodeURIComponent(`Portfolio requirement from ${name}`);
+        const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nRequirement:\n${message}`);
+        const mailtoUrl = `mailto:${recipient}?subject=${subject}&body=${body}`;
+        if (error && error.needsSetup) {
+          const setupMsg = "Contact form needs a free Web3Forms key in index.html (data-web3forms-key) to send on GitHub Pages, or";
+          showToast("Add your free Web3Forms key to activate live email.");
+          setFormStatus("warning", setupMsg, mailtoUrl);
         } else {
-          const subject = encodeURIComponent(`Portfolio requirement from ${name}`);
-          const body = encodeURIComponent(`Name: ${name}\nEmail: ${email}\n\nRequirement:\n${message}`);
-          const mailtoUrl = `mailto:${recipient}?subject=${subject}&body=${body}`;
           showToast("Could not reach the email service right now.");
           setFormStatus("error", `${errMsg} You can retry or`, mailtoUrl);
         }
